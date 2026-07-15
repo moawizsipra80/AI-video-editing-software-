@@ -1,0 +1,27 @@
+{
+  "source_video_path": "E:/ai video editing software/sample video .mp4",
+  "duration": 34.64,
+  "fps": 25,
+  "width": 720,
+  "height": 1280,
+  "protected_intro_seconds": 4.5,
+  "graphics_scenes": [{
+    "id": "acceptance-motion-grid",
+    "type": "motion_grid",
+    "start_time": 5.0,
+    "duration": 4.0,
+    "layout": "split_3",
+    "headline": "Hum ne backend aur frontend complete kar liya hai",
+    "assets": [
+      {"asset_path":"E:/ai video editing software/sample video .mp4","asset_type":"video","tile_index":0,"relevance_score":null,"animation":{"enter":{"type":"slide_from_left","duration":0.4,"delay":0},"hold":{"type":"none","duration":2.8},"exit":{"type":"slide_to_top","duration":0.5},"loop":false}},
+      {"asset_path":"E:/ai video editing software/sample video .mp4","asset_type":"video","tile_index":1,"relevance_score":null,"animation":{"enter":{"type":"slide_from_right","duration":0.4,"delay":0.08},"hold":{"type":"none","duration":2.8},"exit":{"type":"slide_to_left","duration":0.5},"loop":false}},
+      {"asset_path":"E:/ai video editing software/sample video .mp4","asset_type":"video","tile_index":2,"relevance_score":null,"animation":{"enter":{"type":"slide_from_bottom","duration":0.4,"delay":0.16},"hold":{"type":"none","duration":2.8},"exit":{"type":"fade_out","duration":0.5},"loop":false}}
+    ],
+    "headline_animation":{"enter":{"type":"slide_from_right","duration":0.45},"hold":{"type":"none","duration":3.0},"exit":{"type":"slide_to_left","duration":0.55},"loop":false}
+  }],
+  "broll_scenes": [],
+  "captions": [{"text":"Hum ne backend aur frontend complete kar liya hai","start_time":5.0,"end_time":9.0}],
+  "audio_plan": {"preserve_source_audio": true, "voiceover": null, "background_music": null, "sfx": []},
+  "transitions": [],
+  "output_settings": {"target_format":"vertical","width":720,"height":1280,"codec":"h264","pixel_format":"yuv420p"}
+}

@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Video Editor - Premium Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=20260712-3">
+</head>
+<body>
+    <!-- Background Animated Grid -->
+    <div class="bg-grid"></div>
+    <div class="bg-gradient-orb bg-orb-1"></div>
+    <div class="bg-gradient-orb bg-orb-2"></div>
+
+    <div class="container">
+        <!-- Auth Header / Info -->
+        <header class="main-header">
+            <h1 class="logo-title">AETHER<span>FLOW</span></h1>
+            <div id="user-profile-badge" class="hidden">
+                <span id="user-display-name">Username</span>
+                <button id="logout-btn" class="btn btn-small">Sign Out</button>
+            </div>
+        </header>
+
+        <!-- Main Content Glass Panel -->
+        <main class="glass-card">
+            
+            <!-- SCREEN 1: Authentication -->
+            <section id="screen-auth" class="screen active">
+                <div class="form-wrapper">
+                    <h2>Welcome to Aetherflow</h2>
+                    <p class="subtitle">AI-native video editing at scale</p>
+                    
+                    <div class="tabs">
+                        <button id="tab-login" class="tab-btn active">Log In</button>
+                        <button id="tab-register" class="tab-btn">Sign Up</button>
+                    </div>
+
+                    <form id="auth-form">
+                        <div class="input-group">
+                            <label for="auth-username">Username</label>
+                            <input type="text" id="auth-username" required placeholder="Enter username">
+                        </div>
+                        <div class="input-group hidden" id="group-email">
+                            <label for="auth-email">Email Address</label>
+                            <input type="email" id="auth-email" placeholder="name@domain.com">
+                        </div>
+                        <div class="input-group">
+                            <label for="auth-password">Password</label>
+                            <input type="password" id="auth-password" required placeholder="••••••••">
+                        </div>
+                        <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-block">Continue</button>
+                    </form>
+                    <div id="auth-error" class="error-msg hidden"></div>
+                </div>
+            </section>
+
+            <!-- SCREEN 2: Format / Project Selector -->
+            <section id="screen-format" class="screen">
+                <h2>Choose Export Format</h2>
+                <p class="subtitle font-light">Select the design canvas for your new video project</p>
+                
+                <div class="format-cards">
+                    <div class="format-card" data-format="vertical">
+                        <div class="format-icon-vertical"></div>
+                        <h3>Vertical (9:16)</h3>
+                        <p>TikTok, YouTube Shorts, and IG Reels optimization.</p>
+                    </div>
+                    <div class="format-card" data-format="landscape">
+                        <div class="format-icon-landscape"></div>
+                        <h3>Landscape (16:9)</h3>
+                        <p>YouTube, website embeds, and widescreen monitors.</p>
+                    </div>
+                    <div class="format-card" data-format="original">
+                        <div class="format-icon-original"></div>
+                        <h3>Keep Original</h3>
+                        <p>Maintain source dimensions and aspect ratio.</p>
+                    </div>
+                </div>
+                
+                <div class="fit-modes hidden" id="fit-modes-container">
+                    <h4>Smart Crop Mode</h4>
+                    <div class="fit-options">
+                        <label class="fit-option active">
+                            <input type="radio" name="fit_mode" value="default" checked>
+                            <span class="option-title">AI Smart Fit</span>
+                            <span class="option-desc">Auto-reframes subjects using intelligent motion.</span>
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SCREEN 3: Video Upload -->
+            <section id="screen-upload" class="screen">
+                <h2>Upload Media</h2>
+                <p class="subtitle">Select or drag in your raw high-definition video</p>
+
+                <div class="drop-zone" id="drop-zone">
+                    <div class="upload-icon"></div>
+                    <p>Drag and drop your MP4 file here</p>
+                    <span>or click to browse filesystem</span>
+                    <input type="file" id="video-file-input" accept="video/mp4" multiple class="hidden">
+                </div>
+
+                <div id="selected-files-container" style="margin-top: 20px; display: flex; flex-direction: column; gap: 10px;"></div>
+
+                <!-- Premium Customization & AI Parameters Panel -->
+                <div class="customization-panel" style="margin-top: 20px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 20px; text-align: left;">
+                    <h3 style="font-size: 16px; margin-bottom: 15px; color: var(--color-primary);">AI Copilot Settings</h3>
+                    
+                    <div class="input-group" style="margin-bottom: 15px;">
+                        <label for="opt-video-topic" style="font-size: 12px; opacity: 0.8;">Video Topic / Description (for B-roll selection)</label>
+                        <input type="text" id="opt-video-topic" placeholder="e.g. AI automation specialist, travel vlog" style="width: 100%; padding: 10px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; margin-top: 5px;">
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin-bottom:15px;">
+                        <div class="input-group">
+                            <label for="opt-tts-voice" style="font-size:12px;opacity:.8;">Narrator Voice</label>
+                            <select id="opt-tts-voice" style="width:100%;padding:9px;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.1);border-radius:6px;color:#fff;margin-top:5px;">
+                                <optgroup label="My Voice"><option value="cloned">My cloned voice (setup required; falls back safely)</option></optgroup>
+                                <optgroup label="Female"><option value="aria">Aria</option><option value="jenny">Jenny</option><option value="michelle">Michelle</option><option value="ana">Ana</option></optgroup>
+                                <optgroup label="Male"><option value="guy">Guy</option><option value="christopher">Christopher</option><option value="eric">Eric</option></optgroup>
+                            </select>
+                        </div>
+                        <div class="input-group"><label for="opt-tts-speed" style="font-size:12px;opacity:.8;">Voice Speed</label><input id="opt-tts-speed" type="number" min="0.5" max="2" step="0.05" value="0.9" style="width:100%;padding:9px;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.1);border-radius:6px;color:#fff;margin-top:5px;"></div>
+                        <div class="input-group"><label for="opt-tts-volume" style="font-size:12px;opacity:.8;">Voice Volume</label><input id="opt-tts-volume" type="number" min="0.1" max="2" step="0.1" value="1" style="width:100%;padding:9px;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.1);border-radius:6px;color:#fff;margin-top:5px;"></div>
+                    </div>
+                    
+                    <div class="input-group" style="margin-bottom: 15px;">
+                        <label for="opt-voiceover-script" style="font-size: 12px; opacity: 0.8;">Voiceover Script (Leave blank to keep original audio)</label>
+                        <textarea id="opt-voiceover-script" rows="3" placeholder="Type a script to synthesize artificial voiceover narration..." style="width: 100%; padding: 10px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; margin-top: 5px; font-family: inherit; resize: vertical;"></textarea>
+                    </div>
+                    
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                        <div class="input-group">
+                            <label style="font-size: 12px; opacity: 0.8;">Generate Captions</label>
+                            <div style="display: flex; gap: 15px; margin-top: 8px;">
+                                <label style="display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer;">
+                                    <input type="radio" name="opt-caption-enabled" value="1" checked style="accent-color: var(--color-primary);"> Yes
+                                </label>
+                                <label style="display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer;">
+                                    <input type="radio" name="opt-caption-enabled" value="0" style="accent-color: var(--color-primary);"> No
+                                </label>
+                            </div>
+                        </div>
+                        
+                        <div class="input-group">
+                            <label for="opt-caption-color" style="font-size: 12px; opacity: 0.8;">Caption Color</label>
+                            <select id="opt-caption-color" style="width: 100%; padding: 8px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; margin-top: 5px; cursor: pointer;">
+                                <option value="yellow">Yellow</option>
+                                <option value="white">White</option>
+                                <option value="green">Green</option>
+                                <option value="cyan">Cyan</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="input-group" style="margin-bottom: 20px;">
+                        <label for="opt-caption-language" style="font-size: 12px; opacity: 0.8;">Caption Translation Language</label>
+                        <select id="opt-caption-language" style="width: 100%; padding: 10px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; margin-top: 5px; cursor: pointer;">
+                            <option value="english">English</option>
+                            <option value="hindi">Hindi</option>
+                            <option value="urdu">Urdu</option>
+                            <option value="roman urdu">Roman Urdu</option>
+                        </select>
+                    </div>
+
+                    <div class="input-group" style="margin-bottom: 20px;">
+                        <label for="opt-target-duration" style="font-size: 12px; opacity: 0.8;">Target Video Duration (seconds)</label>
+                        <input type="number" id="opt-target-duration" value="30" min="5" max="300" style="width: 100%; padding: 10px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; margin-top: 5px;">
+                    </div>
+                </div>
+
+                <div class="btn-group">
+                    <button id="upload-back-btn" class="btn btn-secondary">Back</button>
+                    <button id="generate-btn" class="btn btn-primary" disabled>Generate Video</button>
+                </div>
+            </section>
+
+            <!-- SCREEN 4: Processing State & Agent Tracker -->
+            <section id="screen-processing" class="screen">
+                <h2>AI Agent Pipeline Running</h2>
+                <p class="subtitle">Multi-agent orchestrator processing your video asset</p>
+
+                <div class="progress-bar-container">
+                    <div class="progress-bar-fill" id="pipeline-progress-fill" style="width: 0%"></div>
+                </div>
+                <div class="progress-labels">
+                    <span id="pipeline-progress-text">0% Complete</span>
+                    <span id="pipeline-status-text">Starting agents...</span>
+                </div>
+
+                <!-- Live Agent Step Grid -->
+                <div class="agent-grid" id="agent-grid">
+                    <!-- Agent templates dynamically rendered here -->
+                </div>
+            </section>
+
+            <!-- SCREEN 5: Crop Confirmation Overlay / Dialog -->
+            <section id="screen-crop-confirm" class="screen">
+                <h2>Confirm AI Crop Selection</h2>
+                <p class="subtitle">Our Smart Crop Agent recommends the following reframe</p>
+
+                <div class="crop-preview-container">
+                    <div class="crop-preview-box">
+                        <div class="preview-tag">Smart Crop Framing Suggestion</div>
+                        <p id="crop-description" class="crop-desc">Reframe suggestion description...</p>
+                    </div>
+                </div>
+
+                <div class="confirm-actions">
+                    <button id="btn-crop-reject" class="btn btn-danger">Reject (Keep Original)</button>
+                    <button id="btn-crop-approve" class="btn btn-success">Approve Suggestion</button>
+                </div>
+            </section>
+
+            <!-- SCREEN 6: Manual Editing controls -->
+            <section id="screen-editor" class="screen">
+                <h2>Refine Video & SFX</h2>
+                <p class="subtitle">Fine-tune the output before generating the final download</p>
+
+                <div class="editor-workspace">
+                    <div class="trim-timeline">
+                        <h3>Trim Timeline</h3>
+                        <div class="timeline-slider">
+                            <span class="time-label">0:00</span>
+                            <div class="slider-track">
+                                <div class="slider-handle handle-start"></div>
+                                <div class="slider-range"></div>
+                                <div class="slider-handle handle-end"></div>
+                            </div>
+                            <span class="time-label" id="editor-duration-label">0:10</span>
+                        </div>
+                    </div>
+
+                    <div class="sfx-list-panel">
+                        <h3>Sound Effects Overlay (SFX)</h3>
+                        <p class="section-desc">Remove any auto-generated sound transitions:</p>
+                        <div id="sfx-events-container" class="sfx-list">
+                            <!-- SFX rows loaded here -->
+                        </div>
+                    </div>
+
+                    <div class="music-mix-panel" style="margin-top: 25px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 20px;">
+                        <h3>Background Music Mixer</h3>
+                        <p class="section-desc">Choose a track and adjust the music volume level:</p>
+                        
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 15px;">
+                            <div class="input-group">
+                                <label for="editor-music-track" style="font-size: 12px; opacity: 0.8;">Select Music Track</label>
+                                <select id="editor-music-track" style="width: 100%; padding: 10px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; margin-top: 5px; cursor: pointer;">
+                                    <option value="track1.wav">Epic Corporate Motivation</option>
+                                    <option value="track2.wav">Acoustic Dream</option>
+                                    <option value="track3.wav">Lofi Chill Hip Hop</option>
+                                    <option value="none">No Background Music (None)</option>
+                                </select>
+                            </div>
+                            
+                            <div class="input-group">
+                                <label for="editor-music-volume" style="font-size: 12px; opacity: 0.8; display: flex; justify-content: space-between;">
+                                    <span>Music Volume</span>
+                                    <span id="volume-val-display">12%</span>
+                                </label>
+                                <input type="range" id="editor-music-volume" min="0" max="30" value="12" style="width: 100%; margin-top: 10px; accent-color: var(--primary);">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="btn-group">
+                    <button id="editor-export-btn" class="btn btn-primary btn-block">Generate Video Export</button>
+                    <a id="editor-download-current-btn" class="btn btn-secondary btn-block" href="#">Download Current Version</a>
+                </div>
+            </section>
+
+            <!-- SCREEN 7: Export Result & Download -->
+            <section id="screen-download" class="screen">
+                <h2>Production Complete</h2>
+                <p class="subtitle">Your professional grade output is ready for distribution</p>
+
+                <div class="download-container">
+                    <div class="video-preview-wrapper">
+                        <video id="output-video-player" controls preload="metadata"></video>
+                    </div>
+                    
+                    <div class="action-card">
+                        <a id="download-link" href="#" class="btn btn-primary btn-block">Download MP4</a>
+                        <button id="start-over-btn" class="btn btn-secondary btn-block">Create New Project</button>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+    <script src="app.js?v=20260713-6"></script>
+</body>
+</html>

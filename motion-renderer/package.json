@@ -1,0 +1,21 @@
+{
+  "name": "motion-renderer",
+  "version": "1.0.0",
+  "description": "Remotion video compositions renderer",
+  "main": "src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "render": "remotion render src/index.ts VideoComposition"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.140",
+    "remotion": "4.0.140",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "typescript": "^5.0.4"
+  }
+}

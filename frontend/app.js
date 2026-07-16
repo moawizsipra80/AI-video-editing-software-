@@ -58,6 +58,18 @@ tabRegister.addEventListener('click', () => {
 
 // App init
 document.addEventListener('DOMContentLoaded', () => {
+    const voiceVolumeSlider = document.getElementById('opt-tts-volume');
+    const voiceVolumeDisplay = document.getElementById('tts-volume-display');
+    if (voiceVolumeSlider && voiceVolumeDisplay) {
+        const updateVoiceVolume = () => {
+            const value = Number(voiceVolumeSlider.value);
+            const label = value >= 90 ? 'Maximum' : value >= 35 ? 'Moderate' : 'Low';
+            voiceVolumeDisplay.textContent = `${label} (${value}%)`;
+            voiceVolumeSlider.setAttribute('aria-valuetext', `${label} volume, ${value} percent`);
+        };
+        voiceVolumeSlider.addEventListener('input', updateVoiceVolume);
+        updateVoiceVolume();
+    }
     if (token) {
         validateStoredSession();
     } else {
@@ -306,8 +318,16 @@ generateBtn.addEventListener('click', async () => {
         const formData = new FormData();
         formData.append('project_id', currentProjectId);
         formData.append('target_format', selectedFormat);
-        for (let i = 0; i < selectedFiles.length; i++) {
-            formData.append('files', selectedFiles[i]);
+        // Use FastAPI's scalar upload field for the common one-video case.
+        // Sending a one-item array through the optional List[UploadFile]
+        // field can make Starlette reject the multipart body before route
+        // validation on some Windows/browser combinations.
+        if (selectedFiles.length === 1) {
+            formData.append('file', selectedFiles[0], selectedFiles[0].name);
+        } else {
+            for (let i = 0; i < selectedFiles.length; i++) {
+                formData.append('files', selectedFiles[i], selectedFiles[i].name);
+            }
         }
 
         // Retrieve custom configurations from UI options
@@ -322,7 +342,10 @@ generateBtn.addEventListener('click', async () => {
         formData.append('voiceover_script', voiceoverScript);
         formData.append('tts_voice', document.getElementById('opt-tts-voice').value);
         formData.append('tts_speed', document.getElementById('opt-tts-speed').value);
-        formData.append('tts_volume', document.getElementById('opt-tts-volume').value);
+        // Map the intuitive 0-100 slider onto the backend's safe 0.25-2.0 gain range.
+        const voiceVolumePercent = Number(document.getElementById('opt-tts-volume').value);
+        const voiceGain = 0.25 + (voiceVolumePercent / 100) * 1.75;
+        formData.append('tts_volume', voiceGain.toFixed(3));
         formData.append('caption_enabled', captionEnabled);
         formData.append('caption_color', captionColor);
         formData.append('caption_language', captionLanguage);
@@ -351,6 +374,7 @@ generateBtn.addEventListener('click', async () => {
 });
 
 let isRemixing = false;
+let isApplyingAdvancedEffects = false;
 
 // Real-Time Progress Stream via Server-Sent Events (SSE)
 function connectSSEStream(jobId) {
@@ -380,9 +404,10 @@ function handleJobUpdate(jobId, data) {
         terminalJobHandled = true;
         if (eventSource) eventSource.close();
         if (statusRecoveryTimer) clearTimeout(statusRecoveryTimer);
-        if (isRemixing) {
+        if (isRemixing || isApplyingAdvancedEffects) {
             isRemixing = false;
-            loadDownloadScreen(jobId);
+            isApplyingAdvancedEffects = false;
+            loadDownloadScreen(jobId, data);
         } else {
             loadEditorScreen(jobId, data);
         }
@@ -486,7 +511,7 @@ async function sendCropConfirmation(confirmVal) {
 }
 
 // Final Download & Video Player screen
-function loadDownloadScreen(jobId) {
+function loadDownloadScreen(jobId, data = null) {
     navigateTo(SCREENS.DOWNLOAD);
 
     // Set authenticated download URL
@@ -494,10 +519,43 @@ function loadDownloadScreen(jobId) {
     const dlLink = document.getElementById('download-link');
 
     // Append token to download path to pass JWT verification in backend download endpoint
-    const dlUrl = apiUrl(`/api/v2/jobs/${jobId}/download?token=${encodeURIComponent(token)}`);
+    // The advanced pass replaces the asset at the same endpoint. A unique
+    // revision prevents the browser from replaying its cached pre-effects file.
+    const dlUrl = apiUrl(`/api/v2/jobs/${jobId}/download?token=${encodeURIComponent(token)}&revision=${Date.now()}`);
 
+    videoPlayer.pause();
+    videoPlayer.removeAttribute('src');
+    videoPlayer.load();
     videoPlayer.src = dlUrl;
+    videoPlayer.load();
     dlLink.href = dlUrl;
+
+    const advancedBtn = document.getElementById('advanced-effects-btn');
+    const advancedApplied = Boolean(data && data.steps && data.steps.some(
+        step => step.agent_name === 'Advanced Stickers & Overlays' && step.status === 'DONE'
+    ));
+    advancedBtn.disabled = advancedApplied;
+    advancedBtn.textContent = advancedApplied ? 'Advanced Effects Applied' : 'Advanced AI Effects';
+    advancedBtn.onclick = advancedApplied ? null : () => startAdvancedEffects(jobId, advancedBtn);
+}
+
+async function startAdvancedEffects(jobId, button) {
+    button.disabled = true;
+    button.textContent = 'Starting Advanced Agent...';
+    try {
+        const response = await fetch(apiUrl(`/api/v2/jobs/${jobId}/advanced-effects`), {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (!response.ok) throw await apiError(response, 'Could not start advanced effects.');
+        isApplyingAdvancedEffects = true;
+        navigateTo(SCREENS.PROCESSING);
+        connectSSEStream(jobId);
+    } catch (error) {
+        button.disabled = false;
+        button.textContent = 'Advanced AI Effects';
+        alert(error.message);
+    }
 }
 
 document.getElementById('start-over-btn').addEventListener('click', () => {
@@ -542,6 +600,13 @@ function loadEditorScreen(jobId, data) {
     if (currentDownload) {
         currentDownload.href = apiUrl(`/api/v2/jobs/${jobId}/download?token=${encodeURIComponent(token)}`);
     }
+    const advancedEffectsBtn = document.getElementById('editor-advanced-effects-btn');
+    const advancedApplied = Boolean(data.steps && data.steps.some(
+        step => step.agent_name === 'Advanced Stickers & Overlays' && step.status === 'DONE'
+    ));
+    advancedEffectsBtn.disabled = advancedApplied;
+    advancedEffectsBtn.textContent = advancedApplied ? 'Advanced Effects Applied' : 'Advanced AI Effects';
+    advancedEffectsBtn.onclick = advancedApplied ? null : () => startAdvancedEffects(jobId, advancedEffectsBtn);
     exportBtn.onclick = async () => {
         exportBtn.disabled = true;
         exportBtn.textContent = 'Remixing Audio & Video...';

@@ -41,6 +41,8 @@ AnimationType = Literal[
     "none", "slide_from_left", "slide_from_right", "slide_from_top",
     "slide_from_bottom", "slide_to_left", "slide_to_right", "slide_to_top",
     "slide_to_bottom", "scale_in", "scale_out", "fade_in", "fade_out",
+    "rotate_in", "rotate_out", "zoom_in", "zoom_out", "drop_bounce",
+    "flip_in", "flip_out", "pop_in", "blur_in", "blur_out",
 ]
 
 

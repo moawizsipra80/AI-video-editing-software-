@@ -20,10 +20,17 @@ class VoiceEnhancementAgent:
     """
     name = "Voice Enhancement"
 
-    def run(self, job_id: str, input_path: str, output_path: str, db) -> dict:
+    def run(self, job_id: str, input_path: str, output_path: str, db, volume: float = 1.0) -> dict:
         db.upsert_agent_step(job_id, self.name, "RUNNING", 20,
                              "Removing background noise and leveling speech volume...")
-        logger.info("[VoiceAgent] Running denoise + speech leveling + loudness normalization...")
+        # Preserve the user's chosen loudness after leveling. The range keeps
+        # quiet settings audible and maximum settings safely below clipping.
+        safe_volume = max(0.25, min(2.0, float(volume)))
+        target_lufs = -22.0 + ((safe_volume - 0.25) / 1.75) * 10.0
+        logger.info(
+            "[VoiceAgent] Running denoise + consistent speech leveling at %.1f LUFS...",
+            target_lufs,
+        )
 
         try:
             cmd = [
@@ -31,8 +38,11 @@ class VoiceEnhancementAgent:
                 "-af", (
                     "highpass=f=80,lowpass=f=12000,"
                     "afftdn=nr=14:nf=-28:tn=1,"
-                    "dynaudnorm=f=250:g=15:p=0.90:m=8,"
-                    "loudnorm=I=-16:TP=-1.5:LRA=7,alimiter=limit=0.92"
+                    # Compression and speech normalization reduce phrase-to-
+                    # phrase jumps before the final integrated loudness pass.
+                    "acompressor=threshold=0.08:ratio=3:attack=15:release=250:makeup=1.8,"
+                    "speechnorm=e=6.25:r=0.00001:l=1,"
+                    f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=3,alimiter=limit=0.95"
                 ),
                 "-c:v", "copy",
                 output_path
@@ -42,7 +52,7 @@ class VoiceEnhancementAgent:
                 raise RuntimeError(result.stderr[-400:])
 
             db.upsert_agent_step(job_id, self.name, "DONE", 100,
-                                 "Voice enhanced: background noise reduced and speech leveled to -16 LUFS.")
+                                 f"Voice enhanced and held consistently at {target_lufs:.1f} LUFS.")
             return {"output_path": output_path, "skipped": False}
 
         except Exception as e:

@@ -314,12 +314,16 @@ def process_job(job_id: str):
             topic=broll_topic,
             temp_dir=TEMP_DIR,
             db=db,
-            max_clips=6,
-            # Always place downloaded B-roll on the timeline. Motion graphics
-            # may add richer layouts later, but cannot be the only consumer:
-            # transcripts can legitimately contain no timed segments.
+            # Use a small set of context-relevant stock videos so animated
+            # layouts have visual variety without overwhelming the speaker.
+            max_clips=3,
             apply_fullscreen_overlays=True,
         )
+        if not broll_res.get("clips"):
+            raise RuntimeError(
+                "No valid relevant stock video could be downloaded. "
+                "Check the Pexels API key or use a more specific video topic."
+            )
         current_working_video = broll_output
         temp_files.append(broll_output)
         temp_files.extend(path for path in broll_res.get("clips", []) if path not in temp_files)
@@ -372,7 +376,7 @@ def process_job(job_id: str):
         # ----------------- AGENT 4: Voice Enhancement ----------------
         voice_output = os.path.join(TEMP_DIR, f"{job_id}_voice.mp4")
         voice_agent = VoiceEnhancementAgent()
-        voice_agent.run(job_id, current_working_video, voice_output, db)
+        voice_agent.run(job_id, current_working_video, voice_output, db, volume=tts_volume)
         current_working_video = voice_output
         temp_files.append(voice_output)
 
@@ -403,64 +407,51 @@ def process_job(job_id: str):
 
         db.update_edit_job(job_id, progress=90)
 
-        # ----------------- AGENT 7: Graphics & Overlays (Planning Only) --------------
-        graphics_agent = GraphicsAgent()
-        
-        # Selected assets remain alive until the worker's final cleanup.
-        selected_assets = []
-        if broll_res.get("clips"):
-            for c in broll_res["clips"]:
-                selected_assets.append({"local_path": c, "asset_type": "video", "relevance_score": None})
-
-        # Plan against the actual current media, never stale pre-processing metadata.
+        # ----------------- AGENT 7: Graphics & Motion Composition ----
+        selected_assets = [
+            {"local_path": path, "asset_type": "video", "relevance_score": None}
+            for path in broll_res.get("clips", [])
+        ]
         planning_meta = extract_metadata(current_working_video)
-
-        # Generate Structured scene EditPlan JSON
-        graphics_plan = graphics_agent.run(
+        graphics_plan = GraphicsAgent().run(
             job_id=job_id,
             db=db,
             transcript_segments=transcript_segments,
             selected_assets=selected_assets,
             video_duration=planning_meta["duration"],
-            video_topic=video_topic
+            video_topic=video_topic,
         )
 
-        graphics_output = os.path.join(TEMP_DIR, f"{job_id}_graphics.mp4")
-        eligible_transcript = any(float(s.get("start", 0)) >= 4.5 for s in transcript_segments)
-        if eligible_transcript and selected_assets and not graphics_plan.get("graphics_scenes"):
-            raise RuntimeError(
-                "Motion graphics planning produced no scenes despite eligible transcript and B-roll assets"
-            )
-        if graphics_plan.get("graphics_scenes"):
-            render_meta = extract_metadata(current_working_video)
+        graphics_scenes = graphics_plan.get("graphics_scenes", [])
+        if graphics_scenes:
+            graphics_output = os.path.join(TEMP_DIR, f"{job_id}_graphics.mp4")
+            graphics_visuals = os.path.join(TEMP_DIR, f"{job_id}_graphics_visuals.mp4")
+            temp_files.extend([graphics_output, graphics_visuals])
             edit_plan = EditPlan(
                 source_video_path=current_working_video,
-                duration=render_meta["duration"], fps=render_meta["fps"],
-                width=render_meta["width"], height=render_meta["height"],
+                duration=planning_meta["duration"],
+                fps=planning_meta["fps"],
+                width=planning_meta["width"],
+                height=planning_meta["height"],
                 protected_intro_seconds=graphics_plan.get("protected_intro_seconds", 4.5),
-                graphics_scenes=graphics_plan["graphics_scenes"],
-                captions=[CaptionScene(text=s["text"], start_time=s["start"], end_time=s["end"])
-                          for s in transcript_segments if s["end"] <= render_meta["duration"]],
-                output_settings=OutputSettings(target_format=job["target_format"],
-                                               width=render_meta["width"], height=render_meta["height"]),
+                graphics_scenes=graphics_scenes,
+                output_settings=OutputSettings(
+                    target_format=job["target_format"],
+                    width=planning_meta["width"],
+                    height=planning_meta["height"],
+                ),
             )
             db.update_edit_job(job_id, edit_plan=edit_plan.model_dump(mode="json"))
-            db.update_edit_job(job_id, progress=92)
             db.upsert_agent_step(
                 job_id, GraphicsAgent.name, "RUNNING", 60,
-                f"Rendering {len(graphics_plan['graphics_scenes'])} motion graphics scene(s); this can take several minutes...",
+                f"Rendering {len(graphics_scenes)} animated graphics scene(s)...",
             )
-            graphics_visuals = os.path.join(TEMP_DIR, f"{job_id}_graphics_visuals.mp4")
-            temp_files.append(graphics_visuals)
             try:
                 RemotionRenderer().render(edit_plan, graphics_visuals, job_id=job_id)
-                # Chromium/Remotion can attenuate or resample source audio.
-                # Keep only its rendered pictures and remux the exact enhanced
-                # narration/music/SFX track from the pre-render input.
                 preserve_audio_cmd = [
                     _media_executable("ffmpeg"), "-y",
                     "-i", graphics_visuals, "-i", current_working_video,
-                    "-map", "0:v:0", "-map", "1:a:0",
+                    "-map", "0:v:0", "-map", "1:a:0?",
                     "-c:v", "copy", "-c:a", "copy", "-shortest",
                     graphics_output,
                 ]
@@ -468,31 +459,27 @@ def process_job(job_id: str):
                     preserve_audio_cmd, capture_output=True, text=True, check=False,
                 )
                 if preserve_result.returncode != 0:
-                    raise RuntimeError(f"Could not preserve narration after graphics render: {preserve_result.stderr[-800:]}")
+                    raise RuntimeError(
+                        f"Could not preserve audio after graphics render: {preserve_result.stderr[-800:]}"
+                    )
+                current_working_video = graphics_output
                 db.upsert_agent_step(
                     job_id, GraphicsAgent.name, "DONE", 100,
-                    f"Rendered {len(graphics_plan['graphics_scenes'])} motion graphics scene(s).",
+                    f"Rendered {len(graphics_scenes)} animated graphics scene(s).",
                 )
             except Exception as render_error:
-                # Motion graphics are optional. Browser renderers can crash under
-                # memory/disk pressure; preserve the completed edit instead of
-                # stranding the whole pipeline at 90%.
-                logger.warning("[RemotionRenderer] Graphics skipped: %s", render_error)
-                shutil.copy2(current_working_video, graphics_output)
+                # B-roll animation and visual transitions remain intact even if
+                # the optional headline renderer is unavailable.
+                logger.warning("[RemotionRenderer] Optional graphics skipped: %s", render_error)
                 db.upsert_agent_step(
                     job_id, GraphicsAgent.name, "SKIPPED", 100,
-                    "Motion graphics renderer was unavailable; continued with the edited video.",
+                    "Optional headline graphics were unavailable; B-roll animation and transitions were preserved.",
                 )
         else:
-            logger.info("[RemotionRenderer] No graphics scenes configured. Using passthrough video.")
-            shutil.copy2(current_working_video, graphics_output)
             db.upsert_agent_step(
-                job_id, GraphicsAgent.name, "SKIPPED", 100,
-                "No eligible motion graphics scenes; continued without them.",
+                job_id, GraphicsAgent.name, "DONE", 100,
+                "No suitable transcript moment for extra graphics; B-roll animation is active.",
             )
-
-        current_working_video = graphics_output
-        temp_files.append(graphics_output)
 
         db.update_edit_job(job_id, progress=95)
 
@@ -500,7 +487,10 @@ def process_job(job_id: str):
         transition_output = os.path.join(TEMP_DIR, f"{job_id}_transitions.mp4")
         transition_agent = TransitionAgent()
         transition_duration = extract_metadata(current_working_video)["duration"]
-        transition_agent.run(job_id, current_working_video, transition_output, transition_duration, db)
+        transition_agent.run(
+            job_id, current_working_video, transition_output,
+            transition_duration, db,
+        )
         current_working_video = transition_output
         temp_files.append(transition_output)
 

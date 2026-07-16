@@ -329,6 +329,74 @@ async def remix_job(
     return {"status": "success", "message": "Remix process started."}
 
 
+@app.post("/api/v2/jobs/{job_id}/advanced-effects")
+async def apply_advanced_effects(
+    job_id: str,
+    current_user: dict = Depends(get_current_user),
+):
+    """Run an automated second pass over an already completed edit."""
+    job = db.get_edit_job_for_user(job_id, current_user["id"])
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found or access denied.")
+    if job["status"] != "COMPLETED" or not job.get("output_asset_id"):
+        raise HTTPException(status_code=400, detail="Complete the normal edit before applying advanced effects.")
+
+    advanced_step = next(
+        (step for step in db.get_agent_steps(job_id) if step["agent_name"] == "Advanced Stickers & Overlays"),
+        None,
+    )
+    if advanced_step and advanced_step["status"] == "DONE":
+        raise HTTPException(status_code=409, detail="Advanced effects have already been applied to this video.")
+    if advanced_step and advanced_step["status"] == "RUNNING":
+        raise HTTPException(status_code=409, detail="Advanced effects are already running for this video.")
+
+    db.upsert_agent_step(
+        job_id, "Advanced Stickers & Overlays", "RUNNING", 5,
+        "Starting the automatic start, middle, and end effects pass...",
+    )
+    db.update_edit_job(job_id, status="RUNNING", progress=92)
+
+    async def run_advanced_pass():
+        import asyncio
+        from agents.advanced_effects_agent import AdvancedEffectsAgent
+        from backend.worker import _media_executable
+
+        temp_dir = os.path.abspath("media/temp")
+        source = os.path.join(temp_dir, f"{job_id}_advanced_source.mp4")
+        enhanced = os.path.join(temp_dir, f"{job_id}_advanced_output.mp4")
+        try:
+            output_asset = db.get_media_asset(job["output_asset_id"])
+            if not output_asset:
+                raise RuntimeError("Completed output asset is unavailable.")
+            storage.download_file(output_asset["storage_path"], source)
+            await asyncio.to_thread(
+                AdvancedEffectsAgent().run,
+                job_id, source, enhanced, db, _media_executable("ffmpeg"),
+            )
+            storage.upload_file(enhanced, output_asset["storage_path"])
+            db.update_edit_job(job_id, status="COMPLETED", progress=100, error_message=None)
+            logger.info("Advanced effects pass completed for job %s", job_id)
+        except Exception as exc:
+            logger.error("Advanced effects failed for job %s: %s", job_id, exc, exc_info=True)
+            db.upsert_agent_step(
+                job_id, AdvancedEffectsAgent.name, "FAILED", 100,
+                f"Advanced effects failed: {exc}",
+            )
+            # Preserve the existing completed video if the optional pass fails.
+            db.update_edit_job(job_id, status="COMPLETED", progress=100, error_message=None)
+        finally:
+            for path in (source, enhanced):
+                if os.path.exists(path):
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
+
+    import asyncio
+    asyncio.create_task(run_advanced_pass())
+    return {"status": "success", "message": "Advanced effects agent started."}
+
+
 @app.get("/api/v2/jobs/{job_id}/download")
 def download_output(
     job_id: str,
@@ -423,4 +491,11 @@ async def job_progress_stream(job_id: str, token: str):
 
 
 # Serve static web dashboard files
+# Motionity is vendored under its MIT license as an advanced interactive
+# motion-graphics studio. Mount it before the catch-all frontend route.
+app.mount(
+    "/motionity",
+    StaticFiles(directory="third_party/motionity/src", html=True),
+    name="motionity",
+)
 app.mount("/", StaticFiles(directory="frontend", html=True), name="static")

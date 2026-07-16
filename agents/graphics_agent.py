@@ -106,6 +106,23 @@ class GraphicsAgent:
             if float(segment.get("start", 0)) >= self.PROTECTED_INTRO_SECONDS
         ]
 
+        # Weak/short transcription must not silently remove all motion
+        # graphics. Create well-spaced topic-based moments so every normal
+        # length export still contains visible animated scenes.
+        if not eligible_segments and video_duration >= 8.0:
+            fallback_starts = [
+                start for start in (8.0, 16.0, 24.0)
+                if start + 3.0 <= video_duration
+            ]
+            eligible_segments = [
+                {
+                    "start": start,
+                    "end": min(start + 3.5, video_duration),
+                    "text": video_topic or "Featured moment",
+                }
+                for start in fallback_starts
+            ]
+
         if not eligible_segments:
             return []
 
@@ -131,9 +148,12 @@ class GraphicsAgent:
                 continue
             available_assets = list(selected_assets)
             rng.shuffle(available_assets)
-            if len(available_assets) >= 3:
+            if available_assets:
                 layout = layout_cycle[scene_index % len(layout_cycle)]
                 needed = {"split_3": 3, "mosaic_4": 4, "mosaic_6": 6}[layout]
+                # The product deliberately collects one relevant stock video.
+                # Reuse that moving video across an animated layout rather than
+                # requiring multiple unrelated stock clips.
                 assets = list(islice(cycle(available_assets), needed))
             else:
                 layout, assets = "headline_card", []
@@ -165,14 +185,20 @@ class GraphicsAgent:
             ],
             "headline_animation": {
                 "enter": {
-                    "type": rng.choice(["slide_from_right", "slide_from_left", "scale_in", "fade_in"]),
+                    "type": rng.choice([
+                        "slide_from_right", "slide_from_left", "drop_bounce", "rotate_in",
+                        "zoom_in", "flip_in", "pop_in", "blur_in",
+                    ]),
                     "duration": 0.45,
                 },
                 "hold": {
                     "duration": max(0.5, scene_duration - 1.0),
                 },
                 "exit": {
-                    "type": rng.choice(["slide_to_left", "slide_to_right", "scale_out", "fade_out"]),
+                    "type": rng.choice([
+                        "slide_to_left", "slide_to_right", "rotate_out", "zoom_out",
+                        "flip_out", "blur_out", "fade_out",
+                    ]),
                     "duration": 0.55,
                 },
                 "loop": False,
@@ -203,6 +229,12 @@ class GraphicsAgent:
             ("scale_in", "scale_out"),
             ("slide_from_top", "slide_to_bottom"),
             ("fade_in", "slide_to_right"),
+            ("rotate_in", "rotate_out"),
+            ("zoom_in", "zoom_out"),
+            ("drop_bounce", "blur_out"),
+            ("flip_in", "flip_out"),
+            ("pop_in", "scale_out"),
+            ("blur_in", "blur_out"),
         ]
 
         enter, exit_animation = rng.choice(animations)

@@ -15,7 +15,7 @@ import re
 
 logger = logging.getLogger("BrollAgent")
 
-PEXELS_VIDEO_URL = "https://api.pexels.com/videos/search"
+PEXELS_VIDEO_URL = "https://api.pexels.com/v1/videos/search"
 
 
 class BrollCollectorAgent:
@@ -24,6 +24,42 @@ class BrollCollectorAgent:
     Includes a semantic translator to map Roman Urdu/raw descriptions to clean English search terms.
     """
     name = "B-roll Collector"
+
+    @staticmethod
+    def _is_usable_video(path: str) -> bool:
+        """Reject non-video downloads and clips that are effectively black."""
+        try:
+            probe = subprocess.run(
+                [
+                    "ffprobe", "-v", "error", "-select_streams", "v:0",
+                    "-show_entries", "stream=codec_type:format=duration",
+                    "-of", "default=noprint_wrappers=1", path,
+                ],
+                capture_output=True, text=True, timeout=20,
+            )
+            if probe.returncode != 0 or "codec_type=video" not in probe.stdout:
+                return False
+            duration_match = re.search(r"duration=([0-9.]+)", probe.stdout)
+            duration = float(duration_match.group(1)) if duration_match else 0.0
+            if duration < 1.0:
+                return False
+
+            sample_duration = min(duration, 8.0)
+            scan = subprocess.run(
+                [
+                    "ffmpeg", "-hide_banner", "-v", "info", "-t", str(sample_duration),
+                    "-i", path, "-vf", "scale=160:-2,blackdetect=d=0.4:pic_th=0.96",
+                    "-an", "-f", "null", "-",
+                ],
+                capture_output=True, text=True, timeout=45,
+            )
+            black_durations = [
+                float(value) for value in re.findall(r"black_duration:([0-9.]+)", scan.stderr)
+            ]
+            return sum(black_durations) < sample_duration * 0.75
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            logger.warning("[BrollAgent] Could not validate %s: %s", path, exc)
+            return False
 
     def _translate_to_clean_query(self, raw_topic: str) -> str:
         """
@@ -35,10 +71,11 @@ class BrollCollectorAgent:
 
         # Define category matchers
         categories = {
-            "tech": ["backend", "frontend", "saas", "software", "code", "coding", "codding", "developer", "programming", "database", "app", "website", "tech", "system", "computer", "html", "css", "js", "python"],
+            "tech": ["ai", "artificial intelligence", "automation", "backend", "frontend", "saas", "software", "code", "coding", "codding", "developer", "programming", "database", "app", "website", "tech", "system", "computer", "html", "css", "js", "python"],
             "business": ["business", "startup", "office", "agency", "marketing", "client", "sales", "meeting", "corporate", "teamwork", "dashboard"],
             "travel": ["travel", "vlog", "trip", "explore", "mountains", "beach", "city", "tour", "nature", "outdoor", "landscape"],
             "makeup": ["makeup", "beauty", "cosmetics", "skin", "fashion", "lip", "salon", "tutorial"],
+            "fitness": ["fitness", "gym", "workout", "exercise", "training", "muscle", "running", "yoga", "health"],
             "review": ["review", "unboxing", "gadget", "phone", "explain", "camera", "product"]
         }
 
@@ -69,7 +106,9 @@ class BrollCollectorAgent:
             elif max_cat == "travel":
                 query = "nature landscape travel"
             elif max_cat == "makeup":
-                query = "makeup cosmetics cosmetics tutorial"
+                query = "makeup artist cosmetics beauty tutorial"
+            elif max_cat == "fitness":
+                query = "fitness workout gym training"
             elif max_cat == "review":
                 query = "technology gadget presentation"
             
@@ -123,7 +162,7 @@ class BrollCollectorAgent:
             )
             session.mount("https://", HTTPAdapter(max_retries=retry_policy))
             headers = {"Authorization": pexels_key}
-            params = {"query": clean_query, "per_page": max_clips, "orientation": "landscape" if width >= height else "portrait"}
+            params = {"query": clean_query, "per_page": max(12, max_clips * 3), "orientation": "landscape" if width >= height else "portrait"}
             resp = session.get(PEXELS_VIDEO_URL, headers=headers, params=params, timeout=(15, 30))
             resp.raise_for_status()
             data = resp.json()
@@ -158,6 +197,8 @@ class BrollCollectorAgent:
 
             os.makedirs(temp_dir, exist_ok=True)
             for i, video in enumerate(videos):
+                if len(downloaded) >= max_clips:
+                    break
                 # Pick the smallest HD file
                 files = sorted(video.get("video_files", []),
                                key=lambda f: f.get("width", 0))
@@ -178,6 +219,10 @@ class BrollCollectorAgent:
                     logger.warning("[BrollAgent] Clip %s download failed after retries: %s", i + 1, download_error)
                     if os.path.exists(out_path):
                         os.remove(out_path)
+                    continue
+                if not self._is_usable_video(out_path):
+                    logger.warning("[BrollAgent] Rejecting black, invalid, or non-video B-roll: %s", out_path)
+                    os.remove(out_path)
                     continue
                 downloaded.append(out_path)
                 progress = 20 + int((i + 1) / max_clips * 50)
@@ -205,13 +250,18 @@ class BrollCollectorAgent:
                 filters = []
                 last_label = "0:v"
 
-                # Define standard timeline placements
-                if duration < 10.0:
-                    broll_segments = [(4.5, min(duration, 7.5))]
-                elif duration < 20.0:
-                    broll_segments = [(4.5, 7.5), (9.0, 12.0)]
-                else:
-                    broll_segments = [(4.5, 8.5), (12.0, 16.0), (20.0, 24.0)]
+                # Use up to three well-spaced moving stock inserts after the
+                # speaker's introduction. Short videos naturally use fewer.
+                candidate_segments = [
+                    (4.5, 8.5),
+                    (12.0, 16.0),
+                    (20.0, 24.0),
+                ]
+                broll_segments = [
+                    (start, min(duration, end))
+                    for start, end in candidate_segments
+                    if start < duration and min(duration, end) > start
+                ]
                 broll_segments = [(s, e) for s, e in broll_segments if e > s and s < duration]
 
                 num_clips = min(len(downloaded), len(broll_segments))
@@ -219,28 +269,45 @@ class BrollCollectorAgent:
                 for i in range(num_clips):
                     start, end = broll_segments[i]
                     segment_duration = end - start
-                    inputs += ["-i", downloaded[i]]
+                    # Loop short stock footage so it remains moving throughout
+                    # its placement instead of freezing into a still frame.
+                    inputs += ["-stream_loop", "-1", "-i", downloaded[i]]
                     
                     # Label definitions
                     scaled_broll = f"[broll{i}_scaled]"
                     trimmed_broll = f"[broll{i}_trimmed]"
                     
-                    # Scale B-roll to match main video dimensions, adjust frame rate, and apply fade-in/fade-out transitions
-                    fade_in_d = 0.3
-                    fade_out_st = max(0.0, segment_duration - 0.3)
-                    # Fill the canvas without black bars, then apply restrained
-                    # color correction so stock clips match the primary edit.
+                    fade_duration = min(0.35, segment_duration / 4)
+                    fade_out_start = max(0.0, segment_duration - fade_duration)
+                    # Fill the canvas without black bars, add a subtle push-in,
+                    # and fade at the boundaries. The stock footage remains a
+                    # moving video throughout the insert.
                     filters.append(
                         f"[{i+1}:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
-                        f"crop={width}:{height},setsar=1,eq=brightness=0.035:contrast=1.04:saturation=1.06,"
-                        f"fade=t=in:st=0:d={fade_in_d},fade=t=out:st={fade_out_st}:d=0.3{scaled_broll}"
+                        f"crop={width}:{height},setsar=1,"
+                        f"zoompan=z='min(zoom+0.0005,1.04)':d=1:s={width}x{height}:fps=30,"
+                        f"eq=brightness=0.035:contrast=1.04:saturation=1.06,"
+                        f"fade=t=in:st=0:d={fade_duration},"
+                        f"fade=t=out:st={fade_out_start}:d={fade_duration}"
+                        f"{scaled_broll}"
                     )
                     # Trim B-roll clip to fit overlay segment duration
-                    filters.append(f"{scaled_broll}trim=0:{segment_duration},setpts=PTS-STARTPTS{trimmed_broll}")
+                    # Align the stock clip with its actual placement on the
+                    # main timeline. Without this offset FFmpeg reaches the
+                    # clip's EOF before the overlay becomes visible and holds
+                    # its last frame, making video B-roll look like a picture.
+                    filters.append(
+                        f"{scaled_broll}trim=0:{segment_duration},"
+                        f"setpts=PTS-STARTPTS+{start}/TB{trimmed_broll}"
+                    )
                     
                     # Overlay B-roll at start timestamp
                     next_label = f"overlay{i}"
-                    filters.append(f"[{last_label}]{trimmed_broll}overlay=0:0:enable='between(t,{start},{end})'[{next_label}]")
+                    filters.append(
+                        f"[{last_label}]{trimmed_broll}overlay=0:0:"
+                        f"eof_action=pass:repeatlast=0:enable='between(t,{start},{end})'"
+                        f"[{next_label}]"
+                    )
                     last_label = next_label
 
                 filter_complex = ";".join(filters)

@@ -95,9 +95,8 @@ class TTSAgent:
             logger.info("[TTSAgent] Synthesizing with the user's cloned voice...")
             if self._generate_cloned_voice(script, output_audio_path):
                 return True
-            logger.warning("[TTSAgent] Clone unavailable; using Christopher so narration is not lost.")
-            self.used_fallback_voice = True
-            voice = "christopher"
+            logger.error("[TTSAgent] Clone unavailable; refusing to substitute a different person's voice.")
+            return False
         
         # Method A: Try high-quality Microsoft Edge TTS (Azure Neural voices)
         try:

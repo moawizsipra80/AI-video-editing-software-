@@ -124,7 +124,11 @@
                             </select>
                         </div>
                         <div class="input-group"><label for="opt-tts-speed" style="font-size:12px;opacity:.8;">Voice Speed</label><input id="opt-tts-speed" type="number" min="0.5" max="2" step="0.05" value="0.9" style="width:100%;padding:9px;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.1);border-radius:6px;color:#fff;margin-top:5px;"></div>
-                        <div class="input-group"><label for="opt-tts-volume" style="font-size:12px;opacity:.8;">Voice Volume</label><input id="opt-tts-volume" type="number" min="0.1" max="2" step="0.1" value="1" style="width:100%;padding:9px;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.1);border-radius:6px;color:#fff;margin-top:5px;"></div>
+                        <div class="input-group">
+                            <label for="opt-tts-volume" style="font-size:12px;opacity:.8;display:flex;justify-content:space-between;"><span>Voice Volume</span><span id="tts-volume-display">Moderate (50%)</span></label>
+                            <input id="opt-tts-volume" type="range" min="0" max="100" step="1" value="50" aria-valuetext="Moderate volume" style="width:100%;margin-top:13px;accent-color:var(--primary);">
+                            <div style="display:flex;justify-content:space-between;font-size:10px;opacity:.55;margin-top:4px;"><span>Low</span><span>Moderate</span><span>Maximum</span></div>
+                        </div>
                     </div>
                     
                     <div class="input-group" style="margin-bottom: 15px;">
@@ -270,6 +274,7 @@
 
                 <div class="btn-group">
                     <button id="editor-export-btn" class="btn btn-primary btn-block">Generate Video Export</button>
+                    <button id="editor-advanced-effects-btn" class="btn btn-secondary btn-block">Advanced AI Effects</button>
                     <a id="editor-download-current-btn" class="btn btn-secondary btn-block" href="#">Download Current Version</a>
                 </div>
             </section>
@@ -286,6 +291,7 @@
                     
                     <div class="action-card">
                         <a id="download-link" href="#" class="btn btn-primary btn-block">Download MP4</a>
+                        <button id="advanced-effects-btn" class="btn btn-secondary btn-block">Advanced AI Effects</button>
                         <button id="start-over-btn" class="btn btn-secondary btn-block">Create New Project</button>
                     </div>
                 </div>
@@ -293,6 +299,6 @@
 
         </main>
     </div>
-    <script src="app.js?v=20260713-6"></script>
+    <script src="app.js?v=20260716-9"></script>
 </body>
 </html>

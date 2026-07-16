@@ -35,3 +35,26 @@ def test_real_job_data_creates_valid_split_scene(tmp_path):
         graphics_scenes=result["graphics_scenes"],
     )
     validate_edit_plan_timeline(plan)
+
+
+def test_weak_transcript_still_creates_visible_motion_scenes(tmp_path):
+    asset = tmp_path / "single-broll.mp4"
+    asset.write_bytes(b"asset")
+
+    result = GraphicsAgent().run(
+        job_id="fallback-job",
+        db=MagicMock(),
+        transcript_segments=[
+            {"start": 0.0, "end": 2.0, "text": "Short introduction"},
+        ],
+        selected_assets=[
+            {"local_path": str(asset), "asset_type": "video", "relevance_score": None},
+        ],
+        video_duration=40.0,
+        video_topic="SaaS product review",
+    )
+
+    assert len(result["graphics_scenes"]) == 3
+    assert result["graphics_scenes"][0]["layout"] == "split_3"
+    assert len(result["graphics_scenes"][0]["assets"]) == 3
+    assert all(scene["start_time"] >= 4.5 for scene in result["graphics_scenes"])

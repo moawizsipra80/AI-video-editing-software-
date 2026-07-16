@@ -379,7 +379,7 @@ class SQLiteDatabaseRepository(DatabaseRepository):
         return steps
 
 
-# ---- Singleton Factory ----
+
 _db_instance = None
 
 def get_db() -> DatabaseRepository:

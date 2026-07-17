@@ -210,7 +210,7 @@ function setupFormatCards() {
     });
 }
 
-// Drag & Drop Media Upload
+
 const dropZone = document.getElementById('drop-zone');
 const fileInput = document.getElementById('video-file-input');
 const generateBtn = document.getElementById('generate-btn');

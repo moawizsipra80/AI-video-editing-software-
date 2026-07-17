@@ -176,8 +176,8 @@ async def create_job(
         voiceover_script=voiceover_script,
         caption_language=caption_language,
         target_duration=target_duration,
-        input_asset_ids=input_asset_ids_str
-        ,tts_voice=tts_voice, tts_speed=max(0.5, min(2.0, tts_speed)),
+        input_asset_ids=input_asset_ids_str,
+        tts_voice=tts_voice, tts_speed=max(0.5, min(2.0, tts_speed)),
         tts_volume=max(0.1, min(2.0, tts_volume))
     )
 
